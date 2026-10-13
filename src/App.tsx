@@ -12,6 +12,7 @@ import UploadPage from './pages/UploadPage'
 import MyUploadsPage from './pages/MyUploadsPage'
 import SavedPage from './pages/SavedPage'
 import AdminDashboard from './pages/AdminDashboard'
+import AdminLoginPage from './pages/AdminLoginPage'
 import AccountPage from './pages/AccountPage'
 
 function LoadingScreen() {
@@ -26,7 +27,7 @@ function AdminRoute() {
   const { role, loading } = useAuth()
   if (loading) return <LoadingScreen />
   if (role === null) return <LoadingScreen />
-  return role === 'admin' ? <Outlet /> : <Navigate to="/browse" replace />
+  return role === 'admin' ? <Outlet /> : <Navigate to="/admin/login" replace />
 }
 
 function ProtectedLayout() {
@@ -50,12 +51,17 @@ function App() {
       <BrowserRouter>
         <Toaster position="top-right" theme="dark" richColors />
         <Routes>
+          {/* Public auth routes */}
           <Route path="/login" element={<LoginPage />} />
           <Route path="/signup" element={<SignUpPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/auth/confirm" element={<AuthConfirmPage />} />
 
+          {/* Admin login — separate from student login */}
+          <Route path="/admin/login" element={<AdminLoginPage />} />
+
+          {/* Protected app routes */}
           <Route element={<ProtectedLayout />}>
             <Route path="/browse" element={<BrowsePage />} />
             <Route path="/upload" element={<UploadPage />} />
@@ -63,10 +69,12 @@ function App() {
             <Route path="/saved" element={<SavedPage />} />
             <Route path="/account" element={<AccountPage />} />
 
+            {/* Admin-only routes */}
             <Route element={<AdminRoute />}>
               <Route path="/admin" element={<AdminDashboard />} />
             </Route>
 
+            {/* Catch-all → Browse */}
             <Route path="*" element={<Navigate to="/browse" replace />} />
           </Route>
         </Routes>
