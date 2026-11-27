@@ -31,7 +31,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       user_id: session.user.id,
       email: session.user.email || '',
       name: session.user.user_metadata?.name || null,
-      role: null, // will be filled after profile fetch if you want
+      role: null,
       access_token: session.access_token,
       refresh_token: session.refresh_token,
       added_at: new Date().toISOString(),
@@ -39,9 +39,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   const fetchProfile = async (userId: string) => {
+    // 👇 FIX: Added 'name' to the select query
     const { data } = await supabase
       .from('users')
-      .select('role, is_banned, banned_reason')
+      .select('name, role, is_banned, banned_reason')
       .eq('user_id', userId)
       .single()
 
@@ -55,6 +56,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     setRole(data?.role ?? 'student')
+
+    // 👇 FIX: Update the local user state with the new name so the Navbar refreshes instantly
+    if (data?.name) {
+      setUser((prev) => {
+        if (!prev) return prev
+        return {
+          ...prev,
+          user_metadata: {
+            ...prev.user_metadata,
+            name: data.name,
+          },
+        }
+      })
+    }
 
     const { count } = await supabase
       .from('warnings')

@@ -91,11 +91,19 @@ export default function MyUploadsPage() {
     topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }, [page])
 
+  // 👇 NEW: Register the view when clicking the link
+  const handleView = async (resourceId: string) => {
+    await supabase.rpc('increment_resource_views', {
+      resource_id_input: resourceId,
+    })
+    // Tell sidebars to update if needed
+    window.dispatchEvent(new Event('sv-data-changed'))
+  }
+
   const handleDelete = async () => {
     if (!deleteTarget) return
     setDeleting(true)
 
-    // 1. Delete from Storage
     if (deleteTarget.file) {
       const urlParts = deleteTarget.file.split('/')
       const fileName = urlParts[urlParts.length - 1]
@@ -106,7 +114,6 @@ export default function MyUploadsPage() {
       }
     }
 
-    // 2. Delete from Database (using .select() to verify deletion)
     const { data, error } = await supabase
       .from('resources')
       .delete()
@@ -119,7 +126,7 @@ export default function MyUploadsPage() {
       toast.error('Failed to delete: Permission denied by database (RLS).')
     } else {
       toast.success('Resource deleted.')
-      window.dispatchEvent(new Event('sv-data-changed')) // 👈 Sync Browse
+      window.dispatchEvent(new Event('sv-data-changed'))
       setDeleteTarget(null)
       if (resources.length === 1 && page > 1) {
         setPage(page - 1)
@@ -277,10 +284,12 @@ export default function MyUploadsPage() {
                               className="h-8 w-8 text-muted-foreground hover:bg-primary/10 hover:text-primary"
                               title="View file"
                             >
+                              {/* 👇 Attached handleView to onClick */}
                               <a
                                 href={inlineUrl(r.file)}
                                 target="_blank"
                                 rel="noopener noreferrer"
+                                onClick={() => handleView(r.resource_id)}
                               >
                                 <ExternalLink size={14} />
                               </a>

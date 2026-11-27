@@ -43,9 +43,13 @@ export default function BookmarkButton({
 
     let error
     if (next) {
+      // 👇 FIX: Use upsert with ignoreDuplicates to prevent the "duplicate key" error
       const res = await supabase
         .from('bookmarks')
-        .insert({ user_id: user.id, resource_id: resourceId })
+        .upsert(
+          { user_id: user.id, resource_id: resourceId },
+          { onConflict: 'user_id,resource_id', ignoreDuplicates: true }
+        )
       error = res.error
     } else {
       const res = await supabase
@@ -57,11 +61,10 @@ export default function BookmarkButton({
     }
 
     if (error) {
-      setSaved(!next) // revert
+      setSaved(!next) // revert on error
       toast.error(error.message)
     } else {
       onToggle?.(next)
-      // 👇 Tell the sidebar to update its numbers instantly
       window.dispatchEvent(new Event('sv-data-changed'))
     }
     setLoading(false)
