@@ -11,23 +11,24 @@ import BrowsePage from './pages/BrowsePage'
 import UploadPage from './pages/UploadPage'
 import MyUploadsPage from './pages/MyUploadsPage'
 import SavedPage from './pages/SavedPage'
+import HistoryPage from './pages/HistoryPage' 
 import AdminDashboard from './pages/AdminDashboard'
-import AdminLoginPage from './pages/AdminLoginPage'
 import AccountPage from './pages/AccountPage'
 
 function LoadingScreen() {
-  return (
-    <div className="flex h-screen items-center justify-center">
-      <div className="text-sm text-muted-foreground">Loading…</div>
-    </div>
-  )
+  return <div className="flex h-screen items-center justify-center text-sm text-muted-foreground">Loading…</div>
 }
 
 function AdminRoute() {
   const { role, loading } = useAuth()
   if (loading) return <LoadingScreen />
-  if (role === null) return <LoadingScreen />
-  return role === 'admin' ? <Outlet /> : <Navigate to="/admin/login" replace />
+  return role === 'admin' ? <Outlet /> : <Navigate to="/browse" replace />
+}
+
+function TeacherRoute() {
+  const { role, loading } = useAuth()
+  if (loading) return <LoadingScreen />
+  return (role === 'teacher' || role === 'admin') ? <Outlet /> : <Navigate to="/browse" replace />
 }
 
 function ProtectedLayout() {
@@ -51,30 +52,27 @@ function App() {
       <BrowserRouter>
         <Toaster position="top-right" theme="dark" richColors />
         <Routes>
-          {/* Public auth routes */}
           <Route path="/login" element={<LoginPage />} />
           <Route path="/signup" element={<SignUpPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/auth/confirm" element={<AuthConfirmPage />} />
 
-          {/* Admin login — separate from student login */}
-          <Route path="/admin/login" element={<AdminLoginPage />} />
-
-          {/* Protected app routes */}
           <Route element={<ProtectedLayout />}>
             <Route path="/browse" element={<BrowsePage />} />
-            <Route path="/upload" element={<UploadPage />} />
-            <Route path="/my-uploads" element={<MyUploadsPage />} />
             <Route path="/saved" element={<SavedPage />} />
+            <Route path="/history" element={<HistoryPage />} /> {/* 👈 Add Route */}
             <Route path="/account" element={<AccountPage />} />
 
-            {/* Admin-only routes */}
+            <Route element={<TeacherRoute />}>
+              <Route path="/upload" element={<UploadPage />} />
+              <Route path="/my-uploads" element={<MyUploadsPage />} />
+            </Route>
+
             <Route element={<AdminRoute />}>
               <Route path="/admin" element={<AdminDashboard />} />
             </Route>
 
-            {/* Catch-all → Browse */}
             <Route path="*" element={<Navigate to="/browse" replace />} />
           </Route>
         </Routes>

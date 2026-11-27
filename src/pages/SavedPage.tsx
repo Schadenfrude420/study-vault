@@ -15,9 +15,9 @@ import { Bookmark, Download, Eye, FolderOpen } from 'lucide-react'
 
 const PAGE_SIZE = 10
 
+// 👇 FIXED
 function inlineUrl(url: string): string {
-  if (!url) return url
-  return url.includes('?') ? `${url}&download=false` : `${url}?download=false`
+  return url
 }
 
 function getFileType(url: string): string {

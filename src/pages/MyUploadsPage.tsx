@@ -12,7 +12,7 @@ import TableSkeleton from '../components/TableSkeleton'
 import Pagination from '../components/Pagination'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { toast } from 'sonner'
-import { Search, Trash2, FolderOpen, X, ExternalLink } from 'lucide-react'
+import { Search, Trash2, FolderOpen, X, ExternalLink, Loader2 } from 'lucide-react'
 
 const PAGE_SIZE = 10
 
@@ -22,6 +22,10 @@ const FILTER_LABELS: Record<StatusFilter, string> = {
   All: 'All',
   Approved: 'Live',
   Rejected: 'Hidden',
+}
+
+function inlineUrl(url: string): string {
+  return url
 }
 
 export default function MyUploadsPage() {
@@ -37,6 +41,7 @@ export default function MyUploadsPage() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('All')
 
   const [deleteTarget, setDeleteTarget] = useState<any | null>(null)
+  const [deleting, setDeleting] = useState(false)
 
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
 
@@ -88,7 +93,9 @@ export default function MyUploadsPage() {
 
   const handleDelete = async () => {
     if (!deleteTarget) return
+    setDeleting(true)
 
+    // 1. Delete from Storage
     if (deleteTarget.file) {
       const urlParts = deleteTarget.file.split('/')
       const fileName = urlParts[urlParts.length - 1]
@@ -99,15 +106,20 @@ export default function MyUploadsPage() {
       }
     }
 
-    const { error } = await supabase
+    // 2. Delete from Database (using .select() to verify deletion)
+    const { data, error } = await supabase
       .from('resources')
       .delete()
       .eq('resource_id', deleteTarget.resource_id)
+      .select()
 
     if (error) {
       toast.error('Failed to delete: ' + error.message)
+    } else if (!data || data.length === 0) {
+      toast.error('Failed to delete: Permission denied by database (RLS).')
     } else {
       toast.success('Resource deleted.')
+      window.dispatchEvent(new Event('sv-data-changed')) // 👈 Sync Browse
       setDeleteTarget(null)
       if (resources.length === 1 && page > 1) {
         setPage(page - 1)
@@ -115,6 +127,7 @@ export default function MyUploadsPage() {
         fetchMyUploads()
       }
     }
+    setDeleting(false)
   }
 
   const hasActiveFilters = !!search || statusFilter !== 'All'
@@ -265,7 +278,7 @@ export default function MyUploadsPage() {
                               title="View file"
                             >
                               <a
-                                href={r.file}
+                                href={inlineUrl(r.file)}
                                 target="_blank"
                                 rel="noopener noreferrer"
                               >
@@ -297,11 +310,11 @@ export default function MyUploadsPage() {
 
       <ConfirmDialog
         open={!!deleteTarget}
-        onClose={() => setDeleteTarget(null)}
+        onClose={() => !deleting && setDeleteTarget(null)}
         onConfirm={handleDelete}
         title="Delete this resource?"
         description={`Are you sure you want to permanently delete "${deleteTarget?.title}"? This cannot be undone.`}
-        confirmText="Delete"
+        confirmText={deleting ? 'Deleting…' : 'Delete'}
         destructive
       />
     </div>

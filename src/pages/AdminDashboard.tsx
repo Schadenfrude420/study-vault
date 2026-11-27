@@ -21,6 +21,7 @@ import {
   BarChart3,
   PieChart as PieIcon,
   Loader2,
+  ShieldAlert,
 } from 'lucide-react'
 import {
   ResponsiveContainer,
@@ -52,9 +53,11 @@ const AXIS_STROKE = '#94a3b8'
 const GRID_STROKE = 'rgba(148, 163, 184, 0.12)'
 const PAGE_SIZE = 10
 
-type TimeRange = 'week' | 'month' | 'year'
+type TimeRange = 'day' | 'week' | 'month' | 'year'
+type Tab = 'reports' | 'live' | 'hidden' | 'users'
 
 const TIME_RANGE_LABELS: Record<TimeRange, string> = {
+  day: 'Today',
   week: 'This Week',
   month: 'This Month',
   year: 'This Year',
@@ -118,12 +121,14 @@ export default function AdminDashboard() {
   const [reports, setReports] = useState<any[]>([])
   const [resources, setResources] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
-  const [activeTab, setActiveTab] = useState<'reports' | 'uploads' | 'users'>('reports')
+  const [activeTab, setActiveTab] = useState<Tab>('reports')
   const [timeRange, setTimeRange] = useState<TimeRange>('week')
   const [pendingId, setPendingId] = useState<string | null>(null)
+  const [expandedReport, setExpandedReport] = useState<number | string | null>(null)
 
   const [reportPage, setReportPage] = useState(1)
-  const [uploadPage, setUploadPage] = useState(1)
+  const [livePage, setLivePage] = useState(1)
+  const [hiddenPage, setHiddenPage] = useState(1)
 
   const [confirm, setConfirm] = useState<{
     open: boolean
@@ -172,14 +177,24 @@ export default function AdminDashboard() {
     setLoading(false)
   }
 
+  const liveResources = useMemo(() => resources.filter(r => r.status === 'Approved'), [resources])
+  const hiddenResources = useMemo(() => resources.filter(r => r.status === 'Rejected'), [resources])
+
   const totalReportPages = Math.max(1, Math.ceil(reports.length / PAGE_SIZE))
-  const totalUploadPages = Math.max(1, Math.ceil(resources.length / PAGE_SIZE))
+  const totalLivePages = Math.max(1, Math.ceil(liveResources.length / PAGE_SIZE))
+  const totalHiddenPages = Math.max(1, Math.ceil(hiddenResources.length / PAGE_SIZE))
 
   const paginatedReports = reports.slice((reportPage - 1) * PAGE_SIZE, reportPage * PAGE_SIZE)
-  const paginatedResources = resources.slice((uploadPage - 1) * PAGE_SIZE, uploadPage * PAGE_SIZE)
+  const paginatedLive = liveResources.slice((livePage - 1) * PAGE_SIZE, livePage * PAGE_SIZE)
+  const paginatedHidden = hiddenResources.slice((hiddenPage - 1) * PAGE_SIZE, hiddenPage * PAGE_SIZE)
 
   const rangeStart = useMemo(() => {
     const now = new Date()
+    if (timeRange === 'day') {
+      const d = new Date(now)
+      d.setHours(0, 0, 0, 0)
+      return d
+    }
     if (timeRange === 'week') {
       const d = new Date(now)
       d.setDate(d.getDate() - 6)
@@ -203,6 +218,23 @@ export default function AdminDashboard() {
 
   const uploadActivity = useMemo(() => {
     const now = new Date()
+
+    if (timeRange === 'day') {
+      const buckets: { key: string; label: string; count: number }[] = []
+      for (let i = 0; i < 24; i++) {
+        buckets.push({
+          key: i.toString(),
+          label: i === 0 ? '12am' : i === 12 ? '12pm' : i > 12 ? `${i - 12}pm` : `${i}am`,
+          count: 0,
+        })
+      }
+      resourcesInRange.forEach((r) => {
+        const hour = new Date(r.created_at).getHours().toString()
+        const bucket = buckets.find((b) => b.key === hour)
+        if (bucket) bucket.count++
+      })
+      return buckets
+    }
 
     if (timeRange === 'week') {
       const buckets: { key: string; label: string; count: number }[] = []
@@ -340,7 +372,10 @@ export default function AdminDashboard() {
           .update({ status: 'Rejected' })
           .eq('resource_id', resourceId)
         if (error) toast.error(error.message)
-        else toast.success('Resource hidden.')
+        else {
+          toast.success('Resource hidden.')
+          window.dispatchEvent(new Event('sv-data-changed')) // 👈 Sync Browse
+        }
         await fetchData()
         setPendingId(null)
       },
@@ -362,7 +397,10 @@ export default function AdminDashboard() {
           .update({ status: 'Approved' })
           .eq('resource_id', resourceId)
         if (error) toast.error(error.message)
-        else toast.success('Resource restored.')
+        else {
+          toast.success('Resource restored.')
+          window.dispatchEvent(new Event('sv-data-changed')) // 👈 Sync Browse
+        }
         await fetchData()
         setPendingId(null)
       },
@@ -374,7 +412,7 @@ export default function AdminDashboard() {
       open: true,
       title: 'Hide this Resource?',
       description:
-        'It will be removed from the Browse page. You can restore it later from this same tab.',
+        'It will be removed from the Browse page. You can restore it later from the Hidden tab.',
       confirmText: 'Hide',
       destructive: true,
       onConfirm: async () => {
@@ -384,8 +422,12 @@ export default function AdminDashboard() {
           .update({ status: 'Rejected' })
           .eq('resource_id', resourceId)
         if (error) toast.error(error.message)
-        else toast.success('Resource hidden.')
-        await fetchData()
+        else {
+          toast.success('Resource hidden.')
+          window.dispatchEvent(new Event('sv-data-changed')) // 👈 Sync Browse
+          await fetchData()
+          if (paginatedLive.length === 1 && livePage > 1) setLivePage(livePage - 1)
+        }
         setPendingId(null)
       },
     })
@@ -412,7 +454,7 @@ export default function AdminDashboard() {
           </div>
 
           <div className="inline-flex shrink-0 items-center gap-1 self-start rounded-lg border border-border bg-card p-1 sm:self-auto">
-            {(['week', 'month', 'year'] as const).map((range) => (
+            {(['day', 'week', 'month', 'year'] as const).map((range) => (
               <button
                 key={range}
                 onClick={() => setTimeRange(range)}
@@ -514,7 +556,7 @@ export default function AdminDashboard() {
               </CardTitle>
               <p className="mt-1 text-xs font-normal text-muted-foreground">
                 How many resources were uploaded each{' '}
-                {timeRange === 'year' ? 'month' : 'day'}
+                {timeRange === 'year' ? 'month' : timeRange === 'day' ? 'hour' : 'day'}
               </p>
             </CardHeader>
             <CardContent>
@@ -544,7 +586,7 @@ export default function AdminDashboard() {
                         fontSize={12}
                         tickLine={false}
                         axisLine={false}
-                        interval={timeRange === 'month' ? 4 : 0}
+                        interval={timeRange === 'month' ? 4 : timeRange === 'day' ? 3 : 0}
                       />
                       <YAxis
                         stroke={AXIS_STROKE}
@@ -765,7 +807,7 @@ export default function AdminDashboard() {
           </Card>
         </div>
 
-        <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-card p-1">
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-border bg-card p-1">
           <button
             onClick={() => setActiveTab('reports')}
             className={`flex items-center gap-2 rounded-md px-4 py-1.5 text-sm font-medium transition-colors ${
@@ -788,15 +830,26 @@ export default function AdminDashboard() {
             )}
           </button>
           <button
-            onClick={() => setActiveTab('uploads')}
+            onClick={() => setActiveTab('live')}
             className={`flex items-center gap-2 rounded-md px-4 py-1.5 text-sm font-medium transition-colors ${
-              activeTab === 'uploads'
+              activeTab === 'live'
                 ? 'bg-primary text-primary-foreground shadow-sm'
                 : 'text-muted-foreground hover:bg-accent hover:text-foreground'
             }`}
           >
-            Manage Uploads
-            <span className="text-xs opacity-70">({resources.length})</span>
+            Live Resources
+            <span className="text-xs opacity-70">({liveResources.length})</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('hidden')}
+            className={`flex items-center gap-2 rounded-md px-4 py-1.5 text-sm font-medium transition-colors ${
+              activeTab === 'hidden'
+                ? 'bg-destructive text-destructive-foreground shadow-sm'
+                : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+            }`}
+          >
+            Hidden Resources
+            <span className="text-xs opacity-70">({hiddenResources.length})</span>
           </button>
           <button
             onClick={() => setActiveTab('users')}
@@ -827,7 +880,14 @@ export default function AdminDashboard() {
               ) : (
                 <>
                   <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
+                    <table className="w-full table-fixed text-sm">
+                      <colgroup>
+                        <col className="w-[15%]" />
+                        <col className="w-[25%]" />
+                        <col className="w-[15%]" />
+                        <col className="w-[10%]" />
+                        <col className="w-[35%]" /> {/* 👈 Expanded Actions */}
+                      </colgroup>
                       <thead className="border-b border-border bg-muted text-muted-foreground">
                         <tr>
                           <th className="px-4 py-3 text-left font-medium">Resource</th>
@@ -842,11 +902,14 @@ export default function AdminDashboard() {
                           const isPending =
                             pendingId === `report-${r.report_id}` ||
                             pendingId === r.resources?.resource_id
+                          const isExpanded = expandedReport === r.report_id
+                          const isLong = r.reason && r.reason.length > 60
+                          
                           return (
                             <tr key={r.report_id} className="transition-colors hover:bg-muted/50">
-                              <td className="px-4 py-3">
+                              <td className="px-4 py-3 align-top">
                                 <div
-                                  className="line-clamp-2 max-w-[200px] break-all font-medium text-foreground"
+                                  className="line-clamp-2 break-words font-medium text-foreground"
                                   title={r.resources?.title || 'Deleted Resource'}
                                 >
                                   {r.resources?.title || 'Deleted Resource'}
@@ -855,27 +918,39 @@ export default function AdminDashboard() {
                                   <span className="text-xs text-destructive">Hidden</span>
                                 )}
                               </td>
-                              <td className="max-w-xs px-4 py-3 text-muted-foreground">
-                                <span className="line-clamp-2">{r.reason}</span>
+                              <td className="px-4 py-3 align-top text-muted-foreground">
+                                <div className={`${isExpanded ? '' : 'line-clamp-2'} break-words text-xs`}>
+                                  {r.reason}
+                                </div>
+                                {isLong && (
+                                  <button
+                                    onClick={() => setExpandedReport(isExpanded ? null : r.report_id)}
+                                    className="mt-1 text-[11px] font-medium text-primary hover:underline focus:outline-none"
+                                  >
+                                    {isExpanded ? 'Show less' : 'Read more'}
+                                  </button>
+                                )}
                               </td>
-                              <td className="px-4 py-3 text-muted-foreground">
-                                {r.users?.email || 'Unknown'}
+                              <td className="px-4 py-3 align-top text-muted-foreground">
+                                <div className="truncate text-xs" title={r.users?.email}>
+                                  {r.users?.email || 'Unknown'}
+                                </div>
                               </td>
-                              <td className="px-4 py-3">
+                              <td className="px-4 py-3 align-top">
                                 <StatusBadge status={r.status} />
                               </td>
-                              <td className="px-4 py-3">
-                                <div className="flex justify-end gap-2">
+                              <td className="px-4 py-3 align-top">
+                                <div className="flex flex-wrap justify-end gap-1.5">
                                   {r.status !== 'Resolved' && (
                                     <Button
                                       size="sm"
                                       variant="outline"
                                       onClick={() => handleDismiss(r.report_id)}
                                       disabled={busy}
-                                      className="h-8"
+                                      className="h-7 px-2 text-xs"
                                     >
                                       {pendingId === `report-${r.report_id}` ? (
-                                        <Loader2 size={14} className="animate-spin" />
+                                        <Loader2 size={12} className="animate-spin" />
                                       ) : (
                                         'Dismiss'
                                       )}
@@ -888,15 +963,15 @@ export default function AdminDashboard() {
                                         variant="outline"
                                         onClick={() => handleRestore(r.resources?.resource_id)}
                                         disabled={busy}
-                                        className="h-8 gap-1"
+                                        className="h-7 px-2 text-xs gap-1"
                                       >
                                         {isPending ? (
                                           <>
-                                            <Loader2 size={14} className="animate-spin" /> Working…
+                                            <Loader2 size={12} className="animate-spin" /> …
                                           </>
                                         ) : (
                                           <>
-                                            <RotateCcw size={14} /> Restore
+                                            <RotateCcw size={12} /> Restore
                                           </>
                                         )}
                                       </Button>
@@ -911,27 +986,27 @@ export default function AdminDashboard() {
                                           )
                                         }
                                         disabled={busy}
-                                        className="h-8 gap-1"
+                                        className="h-7 px-2 text-xs gap-1"
                                       >
                                         {isPending ? (
                                           <>
-                                            <Loader2 size={14} className="animate-spin" /> Hiding…
+                                            <Loader2 size={12} className="animate-spin" /> …
                                           </>
                                         ) : (
                                           <>
-                                            <X size={14} /> Hide
+                                            <X size={12} /> Hide
                                           </>
                                         )}
                                       </Button>
                                     ))}
                                   {r.resources?.file && (
-                                    <Button size="sm" variant="ghost" asChild className="h-8 gap-1">
+                                    <Button size="sm" variant="ghost" asChild className="h-7 px-2 text-xs gap-1">
                                       <a
                                         href={r.resources.file}
                                         target="_blank"
                                         rel="noopener noreferrer"
                                       >
-                                        <Eye size={14} /> View
+                                        <Eye size={12} /> View
                                       </a>
                                     </Button>
                                   )}
@@ -950,22 +1025,29 @@ export default function AdminDashboard() {
               )}
             </CardContent>
           </Card>
-        ) : (
+        ) : activeTab === 'live' ? (
           <Card>
             <CardContent className="p-0">
               {loading ? (
                 <TableSkeleton rows={5} cols={5} className="rounded-none border-0 shadow-none" />
-              ) : resources.length === 0 ? (
+              ) : liveResources.length === 0 ? (
                 <EmptyState
                   icon={FileText}
-                  title="No resources uploaded yet"
-                  description="All uploaded resources will appear here."
+                  title="No live resources"
+                  description="All uploaded resources are either hidden or none have been uploaded yet."
                   className="border-0 bg-transparent"
                 />
               ) : (
                 <>
                   <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
+                    <table className="w-full table-fixed text-sm">
+                      <colgroup>
+                        <col className="w-[35%]" />
+                        <col className="w-[15%]" />
+                        <col className="w-[15%]" />
+                        <col className="w-[10%]" />
+                        <col className="w-[25%]" /> {/* 👈 Expanded Actions */}
+                      </colgroup>
                       <thead className="border-b border-border bg-muted text-muted-foreground">
                         <tr>
                           <th className="px-4 py-3 text-left font-medium">Title</th>
@@ -976,62 +1058,46 @@ export default function AdminDashboard() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-border">
-                        {paginatedResources.map((res) => {
+                        {paginatedLive.map((res) => {
                           const isPending = pendingId === res.resource_id
                           return (
                             <tr key={res.resource_id} className="transition-colors hover:bg-muted/50">
                               <td className="px-4 py-3">
                                 <div
-                                  className="line-clamp-2 max-w-[200px] break-all font-medium text-foreground"
+                                  className="line-clamp-2 break-words font-medium text-foreground"
                                   title={res.title}
                                 >
                                   {res.title}
                                 </div>
                               </td>
-                              <td className="px-4 py-3 text-muted-foreground">{res.department}</td>
-                              <td className="px-4 py-3 text-muted-foreground">{res.subject}</td>
+                              <td className="px-4 py-3 text-muted-foreground">
+                                <div className="truncate text-xs" title={res.department}>{res.department}</div>
+                              </td>
+                              <td className="px-4 py-3 text-muted-foreground">
+                                <div className="truncate text-xs" title={res.subject}>{res.subject}</div>
+                              </td>
                               <td className="px-4 py-3">
                                 <StatusBadge status={res.status} />
                               </td>
                               <td className="px-4 py-3">
                                 <div className="flex justify-end gap-2">
-                                  {res.status === 'Rejected' ? (
-                                    <Button
-                                      size="sm"
-                                      variant="outline"
-                                      onClick={() => handleRestore(res.resource_id)}
-                                      disabled={busy}
-                                      className="h-8 gap-1"
-                                    >
-                                      {isPending ? (
-                                        <>
-                                          <Loader2 size={14} className="animate-spin" /> Working…
-                                        </>
-                                      ) : (
-                                        <>
-                                          <RotateCcw size={14} /> Restore
-                                        </>
-                                      )}
-                                    </Button>
-                                  ) : (
-                                    <Button
-                                      size="sm"
-                                      variant="destructive"
-                                      onClick={() => handleRejectUpload(res.resource_id)}
-                                      disabled={busy}
-                                      className="h-8 gap-1"
-                                    >
-                                      {isPending ? (
-                                        <>
-                                          <Loader2 size={14} className="animate-spin" /> Hiding…
-                                        </>
-                                      ) : (
-                                        <>
-                                          <X size={14} /> Hide
-                                        </>
-                                      )}
-                                    </Button>
-                                  )}
+                                  <Button
+                                    size="sm"
+                                    variant="destructive"
+                                    onClick={() => handleRejectUpload(res.resource_id)}
+                                    disabled={busy}
+                                    className="h-8 gap-1"
+                                  >
+                                    {isPending ? (
+                                      <>
+                                        <Loader2 size={14} className="animate-spin" /> Hiding…
+                                      </>
+                                    ) : (
+                                      <>
+                                        <X size={14} /> Hide
+                                      </>
+                                    )}
+                                  </Button>
                                   <Button size="sm" variant="ghost" asChild className="h-8 gap-1">
                                     <a
                                       href={res.file}
@@ -1050,7 +1116,104 @@ export default function AdminDashboard() {
                     </table>
                   </div>
                   <div className="border-t border-border p-4">
-                    <Pagination page={uploadPage} totalPages={totalUploadPages} onChange={setUploadPage} />
+                    <Pagination page={livePage} totalPages={totalLivePages} onChange={setLivePage} />
+                  </div>
+                </>
+              )}
+            </CardContent>
+          </Card>
+        ) : (
+          <Card>
+            <CardContent className="p-0">
+              {loading ? (
+                <TableSkeleton rows={5} cols={5} className="rounded-none border-0 shadow-none" />
+              ) : hiddenResources.length === 0 ? (
+                <EmptyState
+                  icon={ShieldAlert}
+                  title="No hidden resources"
+                  description="When you hide a resource, it will appear here so you can restore it."
+                  className="border-0 bg-transparent"
+                />
+              ) : (
+                <>
+                  <div className="overflow-x-auto">
+                    <table className="w-full table-fixed text-sm">
+                      <colgroup>
+                        <col className="w-[35%]" />
+                        <col className="w-[15%]" />
+                        <col className="w-[15%]" />
+                        <col className="w-[10%]" />
+                        <col className="w-[25%]" /> {/* 👈 Expanded Actions */}
+                      </colgroup>
+                      <thead className="border-b border-border bg-muted text-muted-foreground">
+                        <tr>
+                          <th className="px-4 py-3 text-left font-medium">Title</th>
+                          <th className="px-4 py-3 text-left font-medium">Department</th>
+                          <th className="px-4 py-3 text-left font-medium">Subject</th>
+                          <th className="px-4 py-3 text-left font-medium">Status</th>
+                          <th className="px-4 py-3 text-right font-medium">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border">
+                        {paginatedHidden.map((res) => {
+                          const isPending = pendingId === res.resource_id
+                          return (
+                            <tr key={res.resource_id} className="transition-colors hover:bg-muted/50">
+                              <td className="px-4 py-3">
+                                <div
+                                  className="line-clamp-2 break-words font-medium text-muted-foreground line-through"
+                                  title={res.title}
+                                >
+                                  {res.title}
+                                </div>
+                              </td>
+                              <td className="px-4 py-3 text-muted-foreground">
+                                <div className="truncate text-xs" title={res.department}>{res.department}</div>
+                              </td>
+                              <td className="px-4 py-3 text-muted-foreground">
+                                <div className="truncate text-xs" title={res.subject}>{res.subject}</div>
+                              </td>
+                              <td className="px-4 py-3">
+                                <StatusBadge status={res.status} />
+                              </td>
+                              <td className="px-4 py-3">
+                                <div className="flex justify-end gap-2">
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => handleRestore(res.resource_id)}
+                                    disabled={busy}
+                                    className="h-8 gap-1"
+                                  >
+                                    {isPending ? (
+                                      <>
+                                        <Loader2 size={14} className="animate-spin" /> Restoring…
+                                      </>
+                                    ) : (
+                                      <>
+                                        <RotateCcw size={14} /> Restore
+                                      </>
+                                    )}
+                                  </Button>
+                                  <Button size="sm" variant="ghost" asChild className="h-8 gap-1">
+                                    <a
+                                      href={res.file}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                    >
+                                      <Eye size={14} /> View
+                                    </a>
+                                  </Button>
+                                </div>
+                              </td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="border-t border-border p-4">
+                    <Pagination page={hiddenPage} totalPages={totalHiddenPages} onChange={setHiddenPage} />
                   </div>
                 </>
               )}

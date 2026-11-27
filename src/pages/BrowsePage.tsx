@@ -19,10 +19,6 @@ const PAGE_SIZE = 10
 const selectClass =
   'flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50'
 
-// Select style for the sort dropdown (no native arrow)
-const sortSelectClass =
-  'h-9 w-full appearance-none rounded-md border border-input bg-background pl-3 pr-8 text-sm text-foreground shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer'
-
 type SortKey = 'newest' | 'oldest' | 'rating' | 'views' | 'title'
 
 const SORT_LABELS: Record<SortKey, string> = {
@@ -34,8 +30,7 @@ const SORT_LABELS: Record<SortKey, string> = {
 }
 
 function inlineUrl(url: string): string {
-  if (!url) return url
-  return url.includes('?') ? `${url}&download=false` : `${url}?download=false`
+  return url
 }
 
 function getFileType(url: string): string {
@@ -178,6 +173,13 @@ export default function BrowsePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, debouncedSearch, categoryFilter, degreeFilter, departmentFilter, semesterFilter, sort])
 
+  // 👇 Listen for deletions/hides from other pages
+  useEffect(() => {
+    const handleUpdate = () => fetchResources(true)
+    window.addEventListener('sv-data-changed', handleUpdate)
+    return () => window.removeEventListener('sv-data-changed', handleUpdate)
+  }, [page, debouncedSearch, categoryFilter, degreeFilter, departmentFilter, semesterFilter, sort])
+
   useEffect(() => {
     topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }, [page])
@@ -273,6 +275,8 @@ export default function BrowsePage() {
     await supabase.rpc('increment_resource_views', {
       resource_id_input: resourceId,
     })
+    
+    window.dispatchEvent(new Event('sv-data-changed'))
   }
 
   const handleBookmarkToggle = (resourceId: string, saved: boolean) => {
@@ -338,24 +342,17 @@ export default function BrowsePage() {
                 />
               </Button>
 
-              {/* 👇 Sort dropdown — custom chevron hugs the text */}
-              <div className="relative sm:w-auto sm:inline-block">
-                <select
-                  className={sortSelectClass}
-                  value={sort}
-                  onChange={(e) => setSort(e.target.value as SortKey)}
-                >
-                  {(Object.keys(SORT_LABELS) as SortKey[]).map((k) => (
-                    <option key={k} value={k}>
-                      {SORT_LABELS[k]}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown
-                  className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-                  aria-hidden="true"
-                />
-              </div>
+              <select
+                className={`${selectClass} sm:w-auto sm:pr-8`}
+                value={sort}
+                onChange={(e) => setSort(e.target.value as SortKey)}
+              >
+                {(Object.keys(SORT_LABELS) as SortKey[]).map((k) => (
+                  <option key={k} value={k}>
+                    {SORT_LABELS[k]}
+                  </option>
+                ))}
+              </select>
             </div>
 
             {showFilters && (
@@ -486,7 +483,6 @@ export default function BrowsePage() {
               )}
             </div>
 
-            {/* MOBILE / TABLET CARDS */}
             <div className="space-y-3 xl:hidden">
               {resources.map((resource) => {
                 const fileType = getFileType(resource.file)
@@ -575,7 +571,6 @@ export default function BrowsePage() {
               })}
             </div>
 
-            {/* DESKTOP TABLE */}
             <div className="hidden xl:block overflow-hidden rounded-lg border border-border bg-card shadow-sm">
               <div className="overflow-x-auto">
                 <table className="w-full table-fixed text-left text-sm">

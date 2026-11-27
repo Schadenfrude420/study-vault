@@ -86,8 +86,10 @@ export default function AdminUsersPanel() {
       issued_by: me.id,
       reason: warnReason.trim(),
     })
-    if (error) toast.error(error.message)
-    else {
+    
+    if (error) {
+      toast.error(error.message)
+    } else {
       toast.success('Warning issued.')
       setWarnOpen(false)
     }
@@ -99,7 +101,7 @@ export default function AdminUsersPanel() {
     if (!banConfirm.reason.trim()) return toast.error('Reason is required.')
 
     setPendingId(banConfirm.id)
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('users')
       .update({
         is_banned: true,
@@ -107,9 +109,15 @@ export default function AdminUsersPanel() {
         banned_reason: banConfirm.reason.trim(),
       })
       .eq('user_id', banConfirm.id)
-    if (error) toast.error(error.message)
-    else {
+      .select() // 👈 Forces DB to return the row, triggering an error if RLS blocks it
+      
+    if (error) {
+      toast.error('Failed to ban: ' + error.message)
+    } else if (!data || data.length === 0) {
+      toast.error('Failed to ban: Permission denied by database.')
+    } else {
       toast.success('User banned.')
+      setBanConfirm((c) => ({ ...c, open: false }))
       await fetchUsers(page)
     }
     setPendingId(null)
@@ -117,12 +125,17 @@ export default function AdminUsersPanel() {
 
   const handleUnban = async (userId: string) => {
     setPendingId(userId)
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('users')
       .update({ is_banned: false, banned_at: null, banned_reason: null })
       .eq('user_id', userId)
-    if (error) toast.error(error.message)
-    else {
+      .select()
+      
+    if (error) {
+      toast.error('Failed to unban: ' + error.message)
+    } else if (!data || data.length === 0) {
+      toast.error('Failed to unban: Permission denied.')
+    } else {
       toast.success('User unbanned.')
       await fetchUsers(page)
     }
@@ -265,10 +278,11 @@ export default function AdminUsersPanel() {
             </tbody>
           </table>
         </div>
-
+        
         <Pagination page={page} totalPages={totalPages} onChange={setPage} />
       </div>
 
+      {/* Warning Dialog */}
       <Dialog open={warnOpen} onOpenChange={(o) => !o && setWarnOpen(false)}>
         <DialogContent className="sm:max-w-[440px]">
           <DialogHeader>
@@ -302,6 +316,7 @@ export default function AdminUsersPanel() {
         </DialogContent>
       </Dialog>
 
+      {/* Ban Dialog */}
       <Dialog
         open={banConfirm.open}
         onOpenChange={(o) => !o && setBanConfirm((c) => ({ ...c, open: false }))}

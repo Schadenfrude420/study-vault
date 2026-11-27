@@ -1,0 +1,1 @@
+ALTER VIEW public.resource_ratings_view SET (security_invoker = true);

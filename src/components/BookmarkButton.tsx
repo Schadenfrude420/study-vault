@@ -23,7 +23,6 @@ export default function BookmarkButton({
   const [saved, setSaved] = useState(initialSaved)
   const [loading, setLoading] = useState(false)
 
-  // Sync with prop when parent fetches fresh data
   useEffect(() => {
     setSaved(initialSaved)
   }, [initialSaved])
@@ -62,7 +61,8 @@ export default function BookmarkButton({
       toast.error(error.message)
     } else {
       onToggle?.(next)
-      // Silent success — the filled heart is feedback enough
+      // 👇 Tell the sidebar to update its numbers instantly
+      window.dispatchEvent(new Event('sv-data-changed'))
     }
     setLoading(false)
   }
