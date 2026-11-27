@@ -29,42 +29,37 @@ const SORT_LABELS: Record<SortKey, string> = {
   title: 'Title A–Z',
 }
 
-// ==========================================
-// NEHU SPECIFIC DATA STRUCTURE
-// ==========================================
-const DEGREES = [
-  'B.A.', 'B.Sc.', 'B.Com.', 'B.Tech.', 'B.Arch.', 'B.A. LL.B.', 'BBA', 'BCA',
-  'M.A.', 'M.Sc.', 'M.Com.', 'M.Tech.', 'MBA', 'MCA', 'MSW', 'M.Ed.'
-]
-
-const DEPARTMENTS_BY_DEGREE: Record<string, string[]> = {
-  'B.Tech.': ['Information Technology', 'Electronics & Communication Engineering', 'Computer Science and Engineering'],
-  'B.Arch.': ['Architecture'],
-  'B.A. LL.B.': ['Law'],
-  'B.A.': ['English', 'History & Archaeology', 'Political Science', 'Economics', 'Sociology', 'Khasi', 'Garo', 'Geography', 'Education', 'Journalism and Mass Communication', 'Philosophy', 'Linguistics', 'Anthropology'],
-  'M.A.': ['English', 'History & Archaeology', 'Political Science', 'Economics', 'Sociology', 'Khasi', 'Garo', 'Geography', 'Education', 'Journalism and Mass Communication', 'Philosophy', 'Linguistics', 'Anthropology', 'Rural Development'],
-  'B.Sc.': ['Physics', 'Chemistry', 'Mathematics', 'Botany', 'Zoology', 'Statistics', 'Biotechnology', 'Biochemistry', 'Environmental Science', 'Geography'],
-  'M.Sc.': ['Physics', 'Chemistry', 'Mathematics', 'Botany', 'Zoology', 'Statistics', 'Biotechnology', 'Biochemistry', 'Environmental Science', 'Geography', 'Horticulture', 'Forestry', 'Food Technology'],
-  'B.Com.': ['Commerce'],
-  'M.Com.': ['Commerce'],
-  'BBA': ['Management', 'Tourism and Travel Management'],
-  'MBA': ['Management', 'Tourism and Travel Management', 'Agri-Business Management'],
-  'BCA': ['Computer Applications'],
-  'MCA': ['Computer Applications'],
-  'M.Tech.': ['Information Technology', 'Electronics & Communication Engineering'],
-  'MSW': ['Social Work'],
-  'M.Ed.': ['Education']
+const degreeDepartments: Record<string, string[]> = {
+  'B.Tech': ['Information Technology', 'Electronics & Communication Engineering', 'Energy Engineering', 'Biomedical Engineering'],
+  'B.Arch': ['Architecture'],
+  'B.Sc': ['Physics', 'Chemistry', 'Mathematics', 'Statistics', 'Botany', 'Zoology', 'Environmental Science', 'Biotechnology', 'Computer Science'],
+  'B.A': ['English', 'History', 'Political Science', 'Economics', 'Sociology', 'Philosophy', 'Education', 'Khasi', 'Garo', 'Geography'],
+  'B.A. LL.B (Hons)': ['Law'],
+  'BBA': ['Management'],
+  'B.Com': ['Commerce'],
+  'BCA': ['Computer Application'],
+  'BTTM': ['Tourism and Travel Management'],
+  'M.Tech': ['Information Technology', 'Electronics & Communication Engineering', 'Energy Engineering', 'Biomedical Engineering'],
+  'M.Sc': ['Physics', 'Chemistry', 'Mathematics', 'Statistics', 'Botany', 'Zoology', 'Environmental Science', 'Biotechnology', 'Computer Science', 'Geology', 'Geography', 'Anthropology'],
+  'M.A': ['English', 'History', 'Political Science', 'Economics', 'Sociology', 'Philosophy', 'Education', 'Khasi', 'Garo', 'Geography', 'Linguistics', 'Cultural & Creative Studies'],
+  'M.Com': ['Commerce'],
+  'MBA': ['Management'],
+  'MCA': ['Computer Application'],
+  'LL.M': ['Law'],
+  'M.Ed': ['Education'],
+  'Int. M.Sc': ['Physics', 'Chemistry', 'Mathematics', 'Botany', 'Zoology'],
+  'Int. M.A': ['English', 'History', 'Political Science', 'Economics'],
+  'Int. M.Tech': ['Information Technology', 'Electronics & Communication Engineering'],
 }
 
-const MAX_SEMESTERS_BY_DEGREE: Record<string, number> = {
-  'B.Tech.': 8, 'B.Arch.': 10, 'B.A. LL.B.': 10,
-  'B.A.': 6, 'B.Sc.': 6, 'B.Com.': 6, 'BBA': 6, 'BCA': 6,
-  'M.A.': 4, 'M.Sc.': 4, 'M.Com.': 4, 'M.Tech.': 4, 'MBA': 4, 'MCA': 4, 'MSW': 4, 'M.Ed.': 4
+const degreeSemesterCount: Record<string, number> = {
+  'B.Tech': 8, 'B.Arch': 10, 'B.Sc': 6, 'B.A': 6, 'B.A. LL.B (Hons)': 10,
+  'BBA': 6, 'B.Com': 6, 'BCA': 6, 'BTTM': 6,
+  'M.Tech': 4, 'M.Sc': 4, 'M.A': 4, 'M.Com': 4, 'MBA': 4, 'MCA': 4, 'LL.M': 4, 'M.Ed': 4,
+  'Int. M.Sc': 10, 'Int. M.A': 10, 'Int. M.Tech': 10,
 }
 
 const CATEGORIES = ['Notes', 'Assignments', 'PYQs', 'Lab Materials', 'Reference Books', 'Syllabus']
-
-// ==========================================
 
 function inlineUrl(url: string): string {
   return url
@@ -202,43 +197,37 @@ export default function BrowsePage() {
     fetchSaved()
   }, [user])
 
-  // DYNAMIC CASCADING DROPDOWNS
+  const degreeOptions = useMemo(() => Object.keys(degreeDepartments).sort(), [])
+  
   const departmentOptions = useMemo(() => {
-    if (degreeFilter) return DEPARTMENTS_BY_DEGREE[degreeFilter] || []
-    
-    // If no degree is selected, show all unique departments across all degrees
+    if (degreeFilter) return degreeDepartments[degreeFilter] || []
     const allDepts = new Set<string>()
-    Object.values(DEPARTMENTS_BY_DEGREE).forEach(arr => arr.forEach(d => allDepts.add(d)))
+    Object.values(degreeDepartments).forEach(arr => arr.forEach(d => allDepts.add(d)))
     return Array.from(allDepts).sort()
   }, [degreeFilter])
 
-  const degreeOptions = useMemo(() => {
-    if (!departmentFilter) return DEGREES
-    
-    // If a department is selected, only show degrees that offer that department
-    return DEGREES.filter(degree => DEPARTMENTS_BY_DEGREE[degree]?.includes(departmentFilter))
-  }, [departmentFilter])
-
   const semesterOptions = useMemo(() => {
-    // If a degree is selected, get the max semesters for it. Otherwise default to 10 (highest NEHU degree).
-    const maxSem = degreeFilter ? (MAX_SEMESTERS_BY_DEGREE[degreeFilter] || 8) : 10
-    return Array.from({ length: maxSem }, (_, i) => (i + 1).toString())
+    if (!degreeFilter) return Array.from({ length: 10 }, (_, i) => (i + 1).toString())
+    const max = degreeSemesterCount[degreeFilter] || 8
+    return Array.from({ length: max }, (_, i) => (i + 1).toString())
   }, [degreeFilter])
 
-  // Handlers to clear dependent filters when a parent changes
   const handleDegreeChange = (val: string) => {
     setDegreeFilter(val)
-    // If the currently selected department is not offered by this new degree, clear it
-    if (val && departmentFilter && !DEPARTMENTS_BY_DEGREE[val]?.includes(departmentFilter)) {
+    if (val && departmentFilter && !degreeDepartments[val]?.includes(departmentFilter)) {
       setDepartmentFilter('')
     }
-    setSemesterFilter('') // Reset semester as max semesters might change
+    if (val) {
+      const maxSem = degreeSemesterCount[val] || 8
+      if (semesterFilter && Number(semesterFilter) > maxSem) {
+        setSemesterFilter('')
+      }
+    }
   }
 
   const handleDepartmentChange = (val: string) => {
     setDepartmentFilter(val)
-    // If the currently selected degree does not offer this new department, clear it
-    if (val && degreeFilter && !DEPARTMENTS_BY_DEGREE[degreeFilter]?.includes(val)) {
+    if (val && degreeFilter && !degreeDepartments[degreeFilter]?.includes(val)) {
       setDegreeFilter('')
     }
   }
@@ -314,15 +303,18 @@ export default function BrowsePage() {
                 <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${showFilters ? 'rotate-180' : ''}`} />
               </Button>
 
-              <select
-                className={`${selectClass} sm:w-auto sm:pr-8`}
-                value={sort}
-                onChange={(e) => setSort(e.target.value as SortKey)}
-              >
-                {(Object.keys(SORT_LABELS) as SortKey[]).map((k) => (
-                  <option key={k} value={k}>{SORT_LABELS[k]}</option>
-                ))}
-              </select>
+              <div className="relative w-full sm:w-auto sm:inline-block">
+                <select
+                  className={`${selectClass} appearance-none pr-8 cursor-pointer`}
+                  value={sort}
+                  onChange={(e) => setSort(e.target.value as SortKey)}
+                >
+                  {(Object.keys(SORT_LABELS) as SortKey[]).map((k) => (
+                    <option key={k} value={k}>{SORT_LABELS[k]}</option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              </div>
             </div>
 
             {showFilters && (
