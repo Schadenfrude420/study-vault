@@ -34,7 +34,6 @@ export default function LoginPage() {
 
     const GENERIC_ERROR = 'Invalid email, password, or role selection.'
 
-    // 1. Sign in
     const { data, error: signInError } = await supabase.auth.signInWithPassword({
       email,
       password,
@@ -46,7 +45,6 @@ export default function LoginPage() {
       return
     }
 
-    // 2. Verify role
     if (data.user) {
       const { data: profile, error: profileError } = await supabase
         .from('users')
@@ -68,7 +66,6 @@ export default function LoginPage() {
         return
       }
 
-      // 3. Enforce strict role match
       if (role !== profile.role) {
         await supabase.auth.signOut()
         setError(GENERIC_ERROR)
@@ -76,7 +73,6 @@ export default function LoginPage() {
         return
       }
 
-      // 4. Redirect based on actual role
       if (profile.role === 'admin') {
         navigate('/admin')
       } else {
@@ -89,26 +85,30 @@ export default function LoginPage() {
   const isAdmin = role === 'admin'
   const isTeacher = role === 'teacher'
 
-  // Color theme based on selected role
   const themeColor = isAdmin
-    ? { bg: 'bg-amber-500/15', ring: 'ring-amber-500/30', text: 'text-amber-500', btn: 'bg-amber-500 text-amber-950 hover:bg-amber-500/90' }
+    ? { 
+        bg: 'bg-amber-500/15', ring: 'ring-amber-500/30', text: 'text-amber-500', 
+        btn: 'bg-amber-500 text-amber-950 hover:bg-amber-500/90 shadow-[0_0_15px_rgba(245,158,11,0.4)]', 
+        input: 'border-amber-500/30 focus-visible:border-amber-500 focus-visible:ring-amber-500/40', 
+        link: 'text-amber-500 hover:text-amber-400' 
+      }
     : isTeacher
-    ? { bg: 'bg-emerald-500/15', ring: 'ring-emerald-500/30', text: 'text-emerald-500', btn: 'bg-emerald-500 text-emerald-950 hover:bg-emerald-500/90' }
-    : { bg: 'bg-primary/15', ring: 'ring-primary/25', text: 'text-primary', btn: '' }
+    ? { 
+        bg: 'bg-emerald-500/15', ring: 'ring-emerald-500/30', text: 'text-emerald-500', 
+        btn: 'bg-emerald-500 text-emerald-950 hover:bg-emerald-500/90 shadow-[0_0_15px_rgba(16,185,129,0.4)]', 
+        input: 'border-emerald-500/30 focus-visible:border-emerald-500 focus-visible:ring-emerald-500/40', 
+        link: 'text-emerald-500 hover:text-emerald-400' 
+      }
+    : { 
+        bg: 'bg-primary/15', ring: 'ring-primary/25', text: 'text-primary', 
+        btn: '', 
+        input: 'border-white/10 focus-visible:border-primary/50 focus-visible:ring-primary/20', 
+        link: 'text-primary hover:text-primary/80' 
+      }
 
   return (
     <div className="relative flex min-h-screen items-center justify-center bg-background px-4 overflow-hidden">
-      
-      {/* Ambient Glow — Now perfectly matches the selected role! */}
-      <div
-        className={`pointer-events-none absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 h-[500px] w-[500px] rounded-full blur-[120px] transition-colors duration-500 ${
-          isAdmin 
-            ? 'bg-amber-500/15' 
-            : isTeacher 
-            ? 'bg-emerald-500/15' 
-            : 'bg-primary/15'
-        }`}
-      />
+      <div className={`pointer-events-none absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 h-[500px] w-[500px] rounded-full blur-[120px] transition-colors duration-500 ${isAdmin ? 'bg-amber-500/15' : isTeacher ? 'bg-emerald-500/15' : 'bg-primary/15'}`} />
 
       <div className="relative z-10 w-full max-w-md space-y-6">
         <div className="flex flex-col items-center gap-3 text-center">
@@ -129,12 +129,9 @@ export default function LoginPage() {
 
         <Card className={`transition-all duration-300 ${isAdmin ? 'border-amber-500/20' : isTeacher ? 'border-emerald-500/20' : 'card-glow'}`}>
           <CardHeader>
-            <CardTitle className="font-display text-lg">
-              Log In
-            </CardTitle>
+            <CardTitle className="font-display text-lg">Log In</CardTitle>
           </CardHeader>
           <CardContent>
-            {/* 3-Role Selector */}
             <div className="mb-5">
               <div className="grid grid-cols-3 gap-1 rounded-lg border border-border bg-background/40 p-1">
                 <button
@@ -175,7 +172,7 @@ export default function LoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                className="bg-background/50"
+                className={`bg-background/50 transition-colors duration-300 ${themeColor.input}`}
               />
               <Input
                 type="password"
@@ -183,14 +180,14 @@ export default function LoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                className="bg-background/50"
+                className={`bg-background/50 transition-colors duration-300 ${themeColor.input}`}
               />
               {error && (
                 <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
                   {error}
                 </div>
               )}
-              <Button type="submit" disabled={loading} className={`w-full ${themeColor.btn}`}>
+              <Button type="submit" disabled={loading} className={`w-full transition-all duration-300 ${themeColor.btn}`}>
                 {loading ? 'Signing in…' : 'Log In'}
               </Button>
             </form>
@@ -201,7 +198,7 @@ export default function LoginPage() {
               </Link>
               <p className="text-muted-foreground">
                 Don't have an account?{' '}
-                <Link to="/signup" className="font-medium text-primary hover:underline">
+                <Link to="/signup" className={`font-medium hover:underline transition-colors ${themeColor.link}`}>
                   Sign Up
                 </Link>
               </p>

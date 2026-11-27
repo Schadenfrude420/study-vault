@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
@@ -29,6 +29,43 @@ const SORT_LABELS: Record<SortKey, string> = {
   title: 'Title A–Z',
 }
 
+// ==========================================
+// NEHU SPECIFIC DATA STRUCTURE
+// ==========================================
+const DEGREES = [
+  'B.A.', 'B.Sc.', 'B.Com.', 'B.Tech.', 'B.Arch.', 'B.A. LL.B.', 'BBA', 'BCA',
+  'M.A.', 'M.Sc.', 'M.Com.', 'M.Tech.', 'MBA', 'MCA', 'MSW', 'M.Ed.'
+]
+
+const DEPARTMENTS_BY_DEGREE: Record<string, string[]> = {
+  'B.Tech.': ['Information Technology', 'Electronics & Communication Engineering', 'Computer Science and Engineering'],
+  'B.Arch.': ['Architecture'],
+  'B.A. LL.B.': ['Law'],
+  'B.A.': ['English', 'History & Archaeology', 'Political Science', 'Economics', 'Sociology', 'Khasi', 'Garo', 'Geography', 'Education', 'Journalism and Mass Communication', 'Philosophy', 'Linguistics', 'Anthropology'],
+  'M.A.': ['English', 'History & Archaeology', 'Political Science', 'Economics', 'Sociology', 'Khasi', 'Garo', 'Geography', 'Education', 'Journalism and Mass Communication', 'Philosophy', 'Linguistics', 'Anthropology', 'Rural Development'],
+  'B.Sc.': ['Physics', 'Chemistry', 'Mathematics', 'Botany', 'Zoology', 'Statistics', 'Biotechnology', 'Biochemistry', 'Environmental Science', 'Geography'],
+  'M.Sc.': ['Physics', 'Chemistry', 'Mathematics', 'Botany', 'Zoology', 'Statistics', 'Biotechnology', 'Biochemistry', 'Environmental Science', 'Geography', 'Horticulture', 'Forestry', 'Food Technology'],
+  'B.Com.': ['Commerce'],
+  'M.Com.': ['Commerce'],
+  'BBA': ['Management', 'Tourism and Travel Management'],
+  'MBA': ['Management', 'Tourism and Travel Management', 'Agri-Business Management'],
+  'BCA': ['Computer Applications'],
+  'MCA': ['Computer Applications'],
+  'M.Tech.': ['Information Technology', 'Electronics & Communication Engineering'],
+  'MSW': ['Social Work'],
+  'M.Ed.': ['Education']
+}
+
+const MAX_SEMESTERS_BY_DEGREE: Record<string, number> = {
+  'B.Tech.': 8, 'B.Arch.': 10, 'B.A. LL.B.': 10,
+  'B.A.': 6, 'B.Sc.': 6, 'B.Com.': 6, 'BBA': 6, 'BCA': 6,
+  'M.A.': 4, 'M.Sc.': 4, 'M.Com.': 4, 'M.Tech.': 4, 'MBA': 4, 'MCA': 4, 'MSW': 4, 'M.Ed.': 4
+}
+
+const CATEGORIES = ['Notes', 'Assignments', 'PYQs', 'Lab Materials', 'Reference Books', 'Syllabus']
+
+// ==========================================
+
 function inlineUrl(url: string): string {
   return url
 }
@@ -45,30 +82,20 @@ function getFileType(url: string): string {
 
 function fileTypeColor(ext: string): string {
   switch (ext) {
-    case 'PDF':
-      return 'bg-red-500/15 text-red-500 border-red-500/25'
+    case 'PDF': return 'bg-red-500/15 text-red-500 border-red-500/25'
     case 'DOC':
-    case 'DOCX':
-      return 'bg-blue-500/15 text-blue-500 border-blue-500/25'
+    case 'DOCX': return 'bg-blue-500/15 text-blue-500 border-blue-500/25'
     case 'PPT':
-    case 'PPTX':
-      return 'bg-orange-500/15 text-orange-500 border-orange-500/25'
+    case 'PPTX': return 'bg-orange-500/15 text-orange-500 border-orange-500/25'
     case 'JPG':
     case 'JPEG':
-    case 'PNG':
-      return 'bg-purple-500/15 text-purple-500 border-purple-500/25'
-    default:
-      return 'bg-muted text-muted-foreground border-border'
+    case 'PNG': return 'bg-purple-500/15 text-purple-500 border-purple-500/25'
+    default: return 'bg-muted text-muted-foreground border-border'
   }
 }
 
 function tokenize(input: string): string[] {
-  return input
-    .toLowerCase()
-    .replace(/\./g, '')
-    .split(/\s+/)
-    .map((t) => t.replace(/[,()%*]/g, ''))
-    .filter(Boolean)
+  return input.toLowerCase().replace(/\./g, '').split(/\s+/).map((t) => t.replace(/[,()%*]/g, '')).filter(Boolean)
 }
 
 export default function BrowsePage() {
@@ -96,12 +123,7 @@ export default function BrowsePage() {
 
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
 
-  const activeFilterCount = [
-    categoryFilter,
-    degreeFilter,
-    departmentFilter,
-    semesterFilter,
-  ].filter(Boolean).length
+  const activeFilterCount = [categoryFilter, degreeFilter, departmentFilter, semesterFilter].filter(Boolean).length
 
   useEffect(() => {
     setPage(1)
@@ -113,10 +135,7 @@ export default function BrowsePage() {
 
     let query = supabase
       .from('resources')
-      .select(
-        '*, resource_ratings_view(average_rating, total_ratings)',
-        { count: 'exact' }
-      )
+      .select('*, resource_ratings_view(average_rating, total_ratings)', { count: 'exact' })
       .eq('status', 'Approved')
 
     if (categoryFilter) query = query.eq('category', categoryFilter)
@@ -126,31 +145,15 @@ export default function BrowsePage() {
 
     const tokens = tokenize(debouncedSearch)
     for (const t of tokens) {
-      query = query.or(
-        `title.ilike.%${t}%,subject.ilike.%${t}%,department.ilike.%${t}%,degree.ilike.%${t}%,category.ilike.%${t}%`
-      )
+      query = query.or(`title.ilike.%${t}%,subject.ilike.%${t}%,department.ilike.%${t}%,degree.ilike.%${t}%,category.ilike.%${t}%`)
     }
 
     switch (sort) {
-      case 'newest':
-        query = query.order('created_at', { ascending: false })
-        break
-      case 'oldest':
-        query = query.order('created_at', { ascending: true })
-        break
-      case 'views':
-        query = query.order('views', { ascending: false })
-        break
-      case 'title':
-        query = query.order('title', { ascending: true })
-        break
-      case 'rating':
-        query = query.order('average_rating', {
-          foreignTable: 'resource_ratings_view',
-          ascending: false,
-          nullsFirst: false,
-        })
-        break
+      case 'newest': query = query.order('created_at', { ascending: false }); break
+      case 'oldest': query = query.order('created_at', { ascending: true }); break
+      case 'views': query = query.order('views', { ascending: false }); break
+      case 'title': query = query.order('title', { ascending: true }); break
+      case 'rating': query = query.order('average_rating', { foreignTable: 'resource_ratings_view', ascending: false, nullsFirst: false }); break
     }
 
     const from = (page - 1) * PAGE_SIZE
@@ -173,7 +176,6 @@ export default function BrowsePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, debouncedSearch, categoryFilter, degreeFilter, departmentFilter, semesterFilter, sort])
 
-  // 👇 Listen for deletions/hides from other pages
   useEffect(() => {
     const handleUpdate = () => fetchResources(true)
     window.addEventListener('sv-data-changed', handleUpdate)
@@ -188,60 +190,60 @@ export default function BrowsePage() {
     if (!user) return
 
     const fetchViewed = async () => {
-      const { data } = await supabase
-        .from('resource_views')
-        .select('resource_id')
-        .eq('user_id', user.id)
+      const { data } = await supabase.from('resource_views').select('resource_id').eq('user_id', user.id)
       setViewedIds(new Set((data || []).map((v: any) => v.resource_id)))
     }
     fetchViewed()
 
     const fetchSaved = async () => {
-      const { data } = await supabase
-        .from('bookmarks')
-        .select('resource_id')
-        .eq('user_id', user.id)
+      const { data } = await supabase.from('bookmarks').select('resource_id').eq('user_id', user.id)
       setSavedIds(new Set((data || []).map((b: any) => b.resource_id)))
     }
     fetchSaved()
   }, [user])
 
-  const [degreeOptions, setDegreeOptions] = useState<string[]>([])
-  const [departmentOptions, setDepartmentOptions] = useState<string[]>([])
-  const [semesterOptions, setSemesterOptions] = useState<string[]>([])
-  const [categoryOptions, setCategoryOptions] = useState<string[]>([])
-
-  useEffect(() => {
-    const load = async () => {
-      const { data } = await supabase
-        .from('resources')
-        .select('degree, department, semester, category')
-        .eq('status', 'Approved')
-
-      const degs = new Set<string>()
-      const depts = new Set<string>()
-      const sems = new Set<string>()
-      const cats = new Set<string>()
-
-      ;(data || []).forEach((r: any) => {
-        if (r.degree) degs.add(r.degree)
-        if (r.category) cats.add(r.category)
-        if (!degreeFilter || r.degree === degreeFilter) {
-          if (r.department) depts.add(r.department)
-          if (r.semester) sems.add(String(r.semester))
-        }
-      })
-
-      setDegreeOptions(Array.from(degs).sort())
-      setCategoryOptions(Array.from(cats).sort())
-      setDepartmentOptions(Array.from(depts).sort())
-      setSemesterOptions(Array.from(sems).sort((a, b) => Number(a) - Number(b)))
-    }
-    load()
+  // DYNAMIC CASCADING DROPDOWNS
+  const departmentOptions = useMemo(() => {
+    if (degreeFilter) return DEPARTMENTS_BY_DEGREE[degreeFilter] || []
+    
+    // If no degree is selected, show all unique departments across all degrees
+    const allDepts = new Set<string>()
+    Object.values(DEPARTMENTS_BY_DEGREE).forEach(arr => arr.forEach(d => allDepts.add(d)))
+    return Array.from(allDepts).sort()
   }, [degreeFilter])
 
-  const hasActiveFilters =
-    !!search || !!categoryFilter || !!degreeFilter || !!departmentFilter || !!semesterFilter
+  const degreeOptions = useMemo(() => {
+    if (!departmentFilter) return DEGREES
+    
+    // If a department is selected, only show degrees that offer that department
+    return DEGREES.filter(degree => DEPARTMENTS_BY_DEGREE[degree]?.includes(departmentFilter))
+  }, [departmentFilter])
+
+  const semesterOptions = useMemo(() => {
+    // If a degree is selected, get the max semesters for it. Otherwise default to 10 (highest NEHU degree).
+    const maxSem = degreeFilter ? (MAX_SEMESTERS_BY_DEGREE[degreeFilter] || 8) : 10
+    return Array.from({ length: maxSem }, (_, i) => (i + 1).toString())
+  }, [degreeFilter])
+
+  // Handlers to clear dependent filters when a parent changes
+  const handleDegreeChange = (val: string) => {
+    setDegreeFilter(val)
+    // If the currently selected department is not offered by this new degree, clear it
+    if (val && departmentFilter && !DEPARTMENTS_BY_DEGREE[val]?.includes(departmentFilter)) {
+      setDepartmentFilter('')
+    }
+    setSemesterFilter('') // Reset semester as max semesters might change
+  }
+
+  const handleDepartmentChange = (val: string) => {
+    setDepartmentFilter(val)
+    // If the currently selected degree does not offer this new department, clear it
+    if (val && degreeFilter && !DEPARTMENTS_BY_DEGREE[degreeFilter]?.includes(val)) {
+      setDegreeFilter('')
+    }
+  }
+
+  const hasActiveFilters = !!search || !!categoryFilter || !!degreeFilter || !!departmentFilter || !!semesterFilter
 
   const clearFilters = () => {
     setSearch('')
@@ -251,31 +253,11 @@ export default function BrowsePage() {
     setSemesterFilter('')
   }
 
-  const handleDegreeChange = (value: string) => {
-    setDegreeFilter(value)
-    setDepartmentFilter('')
-    setSemesterFilter('')
-  }
-
   const handleView = async (resourceId: string) => {
     if (viewedIds.has(resourceId)) return
-
-    setViewedIds((prev) => {
-      const next = new Set(prev)
-      next.add(resourceId)
-      return next
-    })
-
-    setResources((prev) =>
-      prev.map((r) =>
-        r.resource_id === resourceId ? { ...r, views: (r.views || 0) + 1 } : r
-      )
-    )
-
-    await supabase.rpc('increment_resource_views', {
-      resource_id_input: resourceId,
-    })
-    
+    setViewedIds((prev) => new Set(prev).add(resourceId))
+    setResources((prev) => prev.map((r) => r.resource_id === resourceId ? { ...r, views: (r.views || 0) + 1 } : r))
+    await supabase.rpc('increment_resource_views', { resource_id_input: resourceId })
     window.dispatchEvent(new Event('sv-data-changed'))
   }
 
@@ -325,21 +307,11 @@ export default function BrowsePage() {
                 <Filter className="h-4 w-4" />
                 <span>Filters</span>
                 {activeFilterCount > 0 && (
-                  <span
-                    className={`rounded-full px-1.5 py-0.5 text-xs font-bold ${
-                      showFilters
-                        ? 'bg-primary-foreground/20 text-primary-foreground'
-                        : 'bg-primary text-primary-foreground'
-                    }`}
-                  >
+                  <span className={`rounded-full px-1.5 py-0.5 text-xs font-bold ${showFilters ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-primary text-primary-foreground'}`}>
                     {activeFilterCount}
                   </span>
                 )}
-                <ChevronDown
-                  className={`h-4 w-4 transition-transform duration-200 ${
-                    showFilters ? 'rotate-180' : ''
-                  }`}
-                />
+                <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${showFilters ? 'rotate-180' : ''}`} />
               </Button>
 
               <select
@@ -348,9 +320,7 @@ export default function BrowsePage() {
                 onChange={(e) => setSort(e.target.value as SortKey)}
               >
                 {(Object.keys(SORT_LABELS) as SortKey[]).map((k) => (
-                  <option key={k} value={k}>
-                    {SORT_LABELS[k]}
-                  </option>
+                  <option key={k} value={k}>{SORT_LABELS[k]}</option>
                 ))}
               </select>
             </div>
@@ -369,7 +339,7 @@ export default function BrowsePage() {
                       onChange={(e) => setCategoryFilter(e.target.value)}
                     >
                       <option value="">All categories</option>
-                      {categoryOptions.map((c) => (
+                      {CATEGORIES.map((c) => (
                         <option key={c} value={c}>{c}</option>
                       ))}
                     </select>
@@ -400,8 +370,7 @@ export default function BrowsePage() {
                       id="f-dept"
                       className={selectClass}
                       value={departmentFilter}
-                      onChange={(e) => setDepartmentFilter(e.target.value)}
-                      disabled={departmentOptions.length === 0}
+                      onChange={(e) => handleDepartmentChange(e.target.value)}
                     >
                       <option value="">All departments</option>
                       {departmentOptions.map((d) => (
@@ -419,7 +388,6 @@ export default function BrowsePage() {
                       className={selectClass}
                       value={semesterFilter}
                       onChange={(e) => setSemesterFilter(e.target.value)}
-                      disabled={semesterOptions.length === 0}
                     >
                       <option value="">All semesters</option>
                       {semesterOptions.map((s) => (
@@ -431,14 +399,8 @@ export default function BrowsePage() {
 
                 {hasActiveFilters && (
                   <div className="flex justify-end">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={clearFilters}
-                      className="gap-1 text-muted-foreground"
-                    >
-                      <X className="h-4 w-4" />
-                      Clear all
+                    <Button variant="ghost" size="sm" onClick={clearFilters} className="gap-1 text-muted-foreground">
+                      <X className="h-4 w-4" /> Clear all
                     </Button>
                   </div>
                 )}
@@ -475,40 +437,28 @@ export default function BrowsePage() {
           <>
             <div className="flex items-center justify-between text-sm text-muted-foreground">
               <span>
-                Showing {rangeStart}–{rangeEnd} of {totalCount}{' '}
-                {totalCount === 1 ? 'resource' : 'resources'}
+                Showing {rangeStart}–{rangeEnd} of {totalCount} {totalCount === 1 ? 'resource' : 'resources'}
               </span>
-              {refetching && (
-                <span className="text-xs text-muted-foreground/70">Updating…</span>
-              )}
+              {refetching && <span className="text-xs text-muted-foreground/70">Updating…</span>}
             </div>
 
             <div className="space-y-3 xl:hidden">
               {resources.map((resource) => {
                 const fileType = getFileType(resource.file)
                 return (
-                  <div
-                    key={resource.resource_id}
-                    className="rounded-lg border border-border bg-card p-4 shadow-sm"
-                  >
+                  <div key={resource.resource_id} className="rounded-lg border border-border bg-card p-4 shadow-sm">
                     <div className="flex items-start justify-between gap-2">
                       <h3 className="min-w-0 flex-1 break-all text-sm font-semibold leading-snug text-foreground">
                         {resource.title}
                       </h3>
                       <div className="flex shrink-0 items-center gap-1">
-                        <span
-                          className={`inline-block rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${fileTypeColor(
-                            fileType
-                          )}`}
-                        >
+                        <span className={`inline-block rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${fileTypeColor(fileType)}`}>
                           {fileType}
                         </span>
                         <BookmarkButton
                           resourceId={resource.resource_id}
                           initialSaved={savedIds.has(resource.resource_id)}
-                          onToggle={(saved) =>
-                            handleBookmarkToggle(resource.resource_id, saved)
-                          }
+                          onToggle={(saved) => handleBookmarkToggle(resource.resource_id, saved)}
                         />
                       </div>
                     </div>
@@ -533,12 +483,8 @@ export default function BrowsePage() {
                       <div className="flex items-center justify-between gap-3">
                         <StarRating
                           resourceId={resource.resource_id}
-                          averageRating={
-                            resource.resource_ratings_view?.[0]?.average_rating || 0
-                          }
-                          totalRatings={
-                            resource.resource_ratings_view?.[0]?.total_ratings || 0
-                          }
+                          averageRating={resource.resource_ratings_view?.[0]?.average_rating || 0}
+                          totalRatings={resource.resource_ratings_view?.[0]?.total_ratings || 0}
                           onRatingChange={() => fetchResources(true)}
                         />
                         <div className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -548,18 +494,8 @@ export default function BrowsePage() {
                       </div>
 
                       <div className="flex items-center gap-2">
-                        <Button
-                          size="sm"
-                          asChild
-                          variant="outline"
-                          className="h-8 flex-1 gap-1"
-                        >
-                          <a
-                            href={inlineUrl(resource.file)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={() => handleView(resource.resource_id)}
-                          >
+                        <Button size="sm" asChild variant="outline" className="h-8 flex-1 gap-1">
+                          <a href={inlineUrl(resource.file)} target="_blank" rel="noopener noreferrer" onClick={() => handleView(resource.resource_id)}>
                             <Download size={14} /> View
                           </a>
                         </Button>
@@ -594,40 +530,27 @@ export default function BrowsePage() {
                     {resources.map((resource) => {
                       const fileType = getFileType(resource.file)
                       return (
-                        <tr
-                          key={resource.resource_id}
-                          className="transition-colors hover:bg-muted/50"
-                        >
+                        <tr key={resource.resource_id} className="transition-colors hover:bg-muted/50">
                           <td className="px-2 py-3 align-middle">
                             <BookmarkButton
                               resourceId={resource.resource_id}
                               initialSaved={savedIds.has(resource.resource_id)}
-                              onToggle={(saved) =>
-                                handleBookmarkToggle(resource.resource_id, saved)
-                              }
+                              onToggle={(saved) => handleBookmarkToggle(resource.resource_id, saved)}
                               size={15}
                             />
                           </td>
 
                           <td className="min-w-0 px-4 py-3 align-middle">
                             <div className="flex items-start gap-2">
-                              <span
-                                className={`mt-0.5 inline-block shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${fileTypeColor(
-                                  fileType
-                                )}`}
-                              >
+                              <span className={`mt-0.5 inline-block shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${fileTypeColor(fileType)}`}>
                                 {fileType}
                               </span>
                               <div className="min-w-0 flex-1">
-                                <div
-                                  className="line-clamp-1 font-medium text-foreground"
-                                  title={resource.title}
-                                >
+                                <div className="line-clamp-1 font-medium text-foreground" title={resource.title}>
                                   {resource.title}
                                 </div>
                                 <div className="mt-0.5 truncate text-xs text-muted-foreground">
-                                  {resource.degree} · {resource.department} ·{' '}
-                                  {resource.subject} · Sem {resource.semester}
+                                  {resource.degree} · {resource.department} · {resource.subject} · Sem {resource.semester}
                                 </div>
                               </div>
                             </div>
@@ -643,12 +566,8 @@ export default function BrowsePage() {
                             <div className="flex flex-col gap-1">
                               <StarRating
                                 resourceId={resource.resource_id}
-                                averageRating={
-                                  resource.resource_ratings_view?.[0]?.average_rating || 0
-                                }
-                                totalRatings={
-                                  resource.resource_ratings_view?.[0]?.total_ratings || 0
-                                }
+                                averageRating={resource.resource_ratings_view?.[0]?.average_rating || 0}
+                                totalRatings={resource.resource_ratings_view?.[0]?.total_ratings || 0}
                                 onRatingChange={() => fetchResources(true)}
                               />
                               <div className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
@@ -660,18 +579,8 @@ export default function BrowsePage() {
 
                           <td className="px-4 py-3 align-middle">
                             <div className="flex items-center justify-end gap-2">
-                              <Button
-                                size="sm"
-                                asChild
-                                variant="outline"
-                                className="h-8 gap-1"
-                              >
-                                <a
-                                  href={inlineUrl(resource.file)}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  onClick={() => handleView(resource.resource_id)}
-                                >
+                              <Button size="sm" asChild variant="outline" className="h-8 gap-1">
+                                <a href={inlineUrl(resource.file)} target="_blank" rel="noopener noreferrer" onClick={() => handleView(resource.resource_id)}>
                                   <Download size={14} /> View
                                 </a>
                               </Button>

@@ -15,19 +15,34 @@ export default function SignUpPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
-  const [showPassword, setShowPassword] = useState(false) // 👈 Toggle state
+  const [showPassword, setShowPassword] = useState(false)
   
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [emailSent, setEmailSent] = useState(false)
   const navigate = useNavigate()
 
+  const isTeacher = role === 'teacher'
+
+  const themeColor = isTeacher
+    ? { 
+        bg: 'bg-emerald-500/15', ring: 'ring-emerald-500/30', text: 'text-emerald-500', 
+        btn: 'bg-emerald-500 text-emerald-950 hover:bg-emerald-500/90 shadow-[0_0_15px_rgba(16,185,129,0.4)]', 
+        input: 'border-emerald-500/30 focus-visible:border-emerald-500 focus-visible:ring-emerald-500/40', 
+        link: 'text-emerald-500 hover:text-emerald-400' 
+      }
+    : { 
+        bg: 'bg-primary/15', ring: 'ring-primary/25', text: 'text-primary', 
+        btn: '', 
+        input: 'border-white/10 focus-visible:border-primary/50 focus-visible:ring-primary/20', 
+        link: 'text-primary hover:text-primary/80' 
+      }
+
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true)
     setError(null)
 
-    // Validate passwords match
     if (password !== confirmPassword) {
       setError('Passwords do not match.')
       setLoading(false)
@@ -61,13 +76,12 @@ export default function SignUpPage() {
 
   return (
     <div className="relative flex min-h-screen items-center justify-center bg-background px-4 overflow-hidden">
-      {/* Ambient Glow */}
-      <div className="pointer-events-none absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 h-[500px] w-[500px] rounded-full bg-primary/15 blur-[120px]" />
+      <div className={`pointer-events-none absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 h-[500px] w-[500px] rounded-full blur-[120px] transition-colors duration-500 ${isTeacher ? 'bg-emerald-500/15' : 'bg-primary/15'}`} />
 
       <div className="relative z-10 w-full max-w-md space-y-6">
         <div className="flex flex-col items-center gap-3 text-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/15 ring-1 ring-primary/25">
-            <Logo className="text-primary" size={26} />
+          <div className={`flex h-14 w-14 items-center justify-center rounded-2xl ring-1 transition-colors duration-300 ${themeColor.bg} ${themeColor.ring}`}>
+            <Logo className={themeColor.text} size={26} />
           </div>
           <div>
             <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">
@@ -79,7 +93,7 @@ export default function SignUpPage() {
           </div>
         </div>
 
-        <Card className="card-glow">
+        <Card className={`transition-all duration-300 ${isTeacher ? 'border-emerald-500/20' : 'card-glow'}`}>
           {emailSent ? (
             <CardContent className="space-y-4 pt-6 text-center">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-primary/15">
@@ -101,8 +115,6 @@ export default function SignUpPage() {
                 <CardTitle className="font-display text-lg">Sign Up</CardTitle>
               </CardHeader>
               <CardContent>
-                
-                {/* Role Selector */}
                 <div className="mb-5">
                   <div className="grid grid-cols-2 gap-1 rounded-lg border border-border bg-background/40 p-1">
                     <button
@@ -128,7 +140,7 @@ export default function SignUpPage() {
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     required
-                    className="bg-background/50 border-white/10 focus:border-primary/50 focus:ring-primary/20"
+                    className={`bg-background/50 transition-colors duration-300 ${themeColor.input}`}
                   />
                   <Input
                     type="email"
@@ -136,10 +148,9 @@ export default function SignUpPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required
-                    className="bg-background/50 border-white/10 focus:border-primary/50 focus:ring-primary/20"
+                    className={`bg-background/50 transition-colors duration-300 ${themeColor.input}`}
                   />
                   
-                  {/* Password Field with Toggle */}
                   <div className="relative">
                     <Input
                       type={showPassword ? 'text' : 'password'}
@@ -148,7 +159,7 @@ export default function SignUpPage() {
                       onChange={(e) => setPassword(e.target.value)}
                       required
                       minLength={6}
-                      className="bg-background/50 border-white/10 focus:border-primary/50 focus:ring-primary/20 pr-10"
+                      className={`bg-background/50 pr-10 transition-colors duration-300 ${themeColor.input}`}
                     />
                     <button
                       type="button"
@@ -159,7 +170,6 @@ export default function SignUpPage() {
                     </button>
                   </div>
 
-                  {/* Confirm Password Field with Toggle */}
                   <div className="relative">
                     <Input
                       type={showPassword ? 'text' : 'password'}
@@ -168,7 +178,7 @@ export default function SignUpPage() {
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       required
                       minLength={6}
-                      className="bg-background/50 border-white/10 focus:border-primary/50 focus:ring-primary/20 pr-10"
+                      className={`bg-background/50 pr-10 transition-colors duration-300 ${themeColor.input}`}
                     />
                     <button
                       type="button"
@@ -185,14 +195,14 @@ export default function SignUpPage() {
                     </div>
                   )}
                   
-                  <Button type="submit" disabled={loading} className="w-full">
+                  <Button type="submit" disabled={loading} className={`w-full transition-all duration-300 ${themeColor.btn}`}>
                     {loading ? 'Creating account…' : 'Sign Up'}
                   </Button>
                 </form>
                 
                 <p className="mt-4 text-center text-sm text-muted-foreground">
                   Already have an account?{' '}
-                  <Link to="/login" className="font-medium text-primary hover:underline">
+                  <Link to="/login" className={`font-medium hover:underline transition-colors ${themeColor.link}`}>
                     Log In
                   </Link>
                 </p>
